@@ -5,54 +5,55 @@ a store-operations assistant for a fictional grocery chain, Larkfield Markets. S
 promotions and company policy; answers come from operational data and from policy documents the signed-in
 user is permitted to read.
 
-> **Status: orchestrator on Azure Container Apps and three Foundry agents running (2026-12-04).** Retrieval,
-> the agent, the evaluation gate, the hosted API and the Foundry agents have run against live Azure
-> services. API Management is not deployed yet, and the web app is served from a developer machine; the tables below say exactly what
-> has and has not run.
+> **Status (2026-12-04): deployed and exercised end to end on Azure free tiers.** Web app on App Service,
+> API Management in front, the orchestrator on Container Apps, three Foundry agents, and a release pipeline
+> that runs the evaluation gate before deploying. The tables below say exactly what has run, what is
+> written but not run, and what was not done. The environment is an evaluation environment on a trial
+> subscription and is torn down after capture; the results and screenshots here are the record.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    user([Store staff]) --> web["Web app<br/>Entra sign-in, PKCE"]
-    web -- "user access token" --> apim["API Management<br/>validate token · rate limit"]
+    user([Store staff]) --> web["Web app<br/>App Service · Entra sign-in, PKCE"]
+    web -- "user access token" --> apim["API Management<br/>validate token · CORS"]
     apim --> orch["Orchestrator<br/>LangGraph on Container Apps"]
     orch -- "single-partition queries" --> cosmos[("Cosmos DB<br/>inventory · promotions")]
     orch -- "hybrid query + group filter" --> search[("Azure AI Search<br/>policy passages")]
     orch -- "chat · embeddings" --> foundry["Microsoft Foundry<br/>gpt-4.1-mini · text-embedding-3-small"]
     orch -. "OpenTelemetry" .-> insights["Application Insights"]
-    entra["Microsoft Entra ID<br/>users · groups · managed identity"] -.-> web
+    foundry --- agents["Foundry agents<br/>hosted · prompt · linked external"]
+    agents -. traces .-> insights
+    entra["Microsoft Entra ID<br/>users · groups · managed identities"] -.-> web
+    entra -.-> apim
     entra -.-> orch
-
-    classDef planned stroke-dasharray: 5 5,color:#666;
-    class apim planned;
+    gh["GitHub Actions<br/>tests · image · evaluation gate"] -- "federated identity, no secret" --> orch
 ```
 
-Solid boxes have run against Azure. The dashed box (API Management) is written but not deployed; until it
-is, the web app calls the orchestrator directly. The orchestrator runs on Container Apps from the image CI
-publishes to GitHub Container Registry, tagged with its commit. No component holds a key: every call
-between services uses a Microsoft Entra identity.
+Every box has run against Azure. No component holds a key: users sign in with Microsoft Entra ID, services
+call each other with managed identities, and the pipeline deploys with workload identity federation.
+New to the project? [docs/how-it-works.md](docs/how-it-works.md) follows one request through it in plain
+language.
 
 ## What it looks like
 
-One question that needs both a manager-only policy and live stock, answered by the orchestrator hosted on
-Container Apps (two tools, one answer, 3.0 s):
+**The same question, two answers.** "What are the hourly pay bands?" asked through the hosted web app and
+the gateway, first by an account in the all-staff and store-managers groups, then by the same account after
+it was added to the people-team group. Nothing else changed. The badges in the header come from the
+validated token.
+
+![Pay bands asked by a store manager: nothing found in the documents available](docs/screenshots/pay-bands-as-store-manager.jpg)
+
+![Pay bands asked by a people-team member: answered from the confidential pay band document](docs/screenshots/pay-bands-as-people-team.jpg)
+
+**One question that needs a manager-only policy and live stock**, answered by the orchestrator on Container
+Apps with two tools in 3.0 seconds:
 
 ![A combined policy and stock question answered by the hosted orchestrator](docs/screenshots/hosted-policy-and-stock-answer.jpg)
 
-A policy question, answered from the passages the signed-in user is allowed to read:
-
-![A refund question answered with the policy passages retrieved](docs/screenshots/policy-answer-with-sources.jpg)
-
-A stock question answered from Cosmos DB, then a question about pay bands asked by a store manager. Pay
-bands are readable only by the people team, so the assistant has nothing to answer from:
-
-![Stock answered from Cosmos DB; a restricted question refused](docs/screenshots/stock-answer-and-restricted-question.jpg)
-
-All three were captured signed in with a real Microsoft Entra account; the group badges in the header come
-from the validated token. The web page itself was served from a developer machine. In the first screenshot
-it calls the hosted orchestrator; the other two were taken earlier, with the orchestrator also running
-locally against the deployed services (the right-hand panel was then titled "Sources").
+All screenshots were captured signed in with a real Microsoft Entra account against the deployed services.
+The first two are from the web app hosted on App Service, calling through API Management; the third was
+taken earlier with the page served from a developer machine.
 
 ## Agents in Microsoft Foundry
 
@@ -164,20 +165,30 @@ The search service and the model are replaced by test doubles in these tests. Th
 | Agent answering from live search, Cosmos DB and model | `storeops ask` | Baseline report above |
 | Evaluation gate | `storeops eval run` | PASS on the baseline |
 | Foundry agents: linked external, hosted (source zip) and prompt (Azure AI Search tool); project connections to Application Insights and Search | `scripts/foundry_agents.py`, `scripts/deploy_hosted_agent.py`, `agents/`, `infra/modules/foundry-connections.bicep` | All three listed as Running and invoked; see ADR 0005 |
+| API Management (Consumption tier) in front of the orchestrator: token validation at the edge, CORS for the one web origin | `infra/modules/apim.bicep`, `infra/apim/assistant-api.consumption.policy.xml` | No token and malformed token rejected with 401 by the gateway; preflight allowed only for the web origin; signed-in requests answered through it ([ADR 0007](docs/adr/0007-api-gateway.md)) |
+| Web app on App Service (Free tier) | `infra/modules/web.bicep`, `scripts/publish-web.sh` | Signed in and used through the gateway (screenshots above) |
+| Release pipeline: workload identity federation, evaluation gate, then deploy the commit's image and check readiness | `.github/workflows/ci.yml`, `infra/modules/github-identity.bicep` | Run on 2026-12-04: gate PASS with the same quality numbers as the baseline, after which the container app ran the image tagged with that commit ([ADR 0008](docs/adr/0008-release-gate.md)) |
 | Orchestrator on Container Apps: image pulled from GitHub Container Registry, user-assigned managed identity, scale to zero, liveness and readiness probes | `infra/modules/apps.bicep`, `Dockerfile` | Health and readiness 200; unauthenticated call 401; answered through the web app with a real token |
 
-## Written, not yet run
+## Written, not run
 
 | Area | Where | State |
 |---|---|---|
-| API Management: assistant API (token validation, per-user rate limit) and models API (workload token validation, token budget, token metrics, circuit breaker) | `infra/modules/apim.bicep`, `infra/apim/*.xml` | Not deployed |
-| Deploy and teardown scripts | `scripts/` | Shell syntax checked only |
-| Hosting the web app on App Service | not written | Served locally for now |
+| API Management Developer-tier policies: per-user rate limit, and a model gateway with workload token validation, a tokens-per-minute budget, token metrics and a circuit breaker | `infra/apim/assistant-api.policy.xml`, `infra/apim/models-api.policy.xml` | Compile as part of the template; not deployed, because the free Consumption tier does not support `rate-limit-by-key` or `llm-token-limit` |
+| Teardown script | `scripts/teardown.sh` | Shell syntax checked; not yet run |
+
+## Not done
+
+- **AKS.** Not deployed: it needs paid virtual machine nodes and this workload does not need a cluster.
+  When it would be the right choice is in [ADR 0006](docs/adr/0006-compute-choices.md).
+- **Private networking.** All endpoints are public and protected by Microsoft Entra authentication only.
+- **A judged groundedness score and a larger, independently written question set.**
+- **Load testing.**
+
+The gaps and what production would need are laid out pillar by pillar in the
+[Well-Architected review](docs/well-architected.md).
 
 ## Design decisions
-
-New to the project? [docs/how-it-works.md](docs/how-it-works.md) follows one request through the system
-in plain language.
 
 Architecture decision records are in [docs/adr](docs/adr/README.md). The runbook for creating the Azure
 environment is [docs/azure-setup.md](docs/azure-setup.md).
@@ -191,8 +202,3 @@ uv sync
 ```bash
 uv run pytest
 ```
-
-## Not built yet
-
-API Management deployment, hosting the web front end on App Service, the AKS deployment, the deployment
-workflow with the evaluation gate and the Well-Architected review.

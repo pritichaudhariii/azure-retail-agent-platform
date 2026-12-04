@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # Documentation-only changes do not rebuild, re-evaluate or redeploy.
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
 
 permissions:
