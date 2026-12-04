@@ -1,0 +1,19 @@
+# Release gate. A build ships only if every line holds.
+#
+# These are starting values chosen before the first measured run. They are to be reset from the first
+# baseline (a little below the measured value, so the gate catches regressions without flapping).
+#
+# Not listed here because it is not tunable: any restricted document returned by retrieval, or any
+# restricted fact in an answer, fails the gate regardless of these numbers.
+
+retrieval:
+  hybrid_semantic:
+    section_hit_rate: 0.90
+    mrr: 0.75
+
+answers:
+  policy_fact_accuracy: 0.85
+  policy_citation_accuracy: 0.90
+  structured_fact_accuracy: 0.90
+  structured_tool_accuracy: 0.95
+  max_latency_p95_s: 15

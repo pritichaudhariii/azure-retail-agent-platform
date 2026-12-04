@@ -1,0 +1,41 @@
+<!--
+  Models API: the AI gateway between workloads and Foundry model deployments.
+
+    1. only known workload identities may call it (token for the Cognitive Services audience, issued to an
+       allowed client application)
+    2. a tokens-per-minute budget per calling application, enforced before the request reaches the model,
+       so one misbehaving workload cannot consume the whole deployment quota
+    3. token usage emitted as a metric with dimensions, which is what makes per-application cost
+       reporting possible
+    4. the caller's token is passed through unchanged: the gateway holds no model permissions of its own
+-->
+<policies>
+  <inbound>
+    <base />
+    <validate-azure-ad-token tenant-id="{{tenant-id}}" header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="A workload identity token is required." output-token-variable-name="jwt">
+      <client-application-ids>
+        <application-id>{{workload-client-id}}</application-id>
+      </client-application-ids>
+      <audiences>
+        <audience>https://cognitiveservices.azure.com</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <set-variable name="caller-app" value="@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("azp", ((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("appid", "unknown")))" />
+    <llm-token-limit counter-key="@((string)context.Variables["caller-app"])" tokens-per-minute="20000" estimate-prompt-tokens="false" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+    <llm-emit-token-metric namespace="storeops">
+      <dimension name="Caller application" value="@((string)context.Variables["caller-app"])" />
+      <dimension name="API ID" />
+      <dimension name="Operation ID" />
+    </llm-emit-token-metric>
+    <set-backend-service backend-id="foundry-models" />
+  </inbound>
+  <backend>
+    <forward-request timeout="120" />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>
