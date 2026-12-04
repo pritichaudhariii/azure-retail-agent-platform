@@ -5,9 +5,10 @@ a store-operations assistant for a fictional grocery chain, Larkfield Markets. S
 promotions and company policy; answers come from operational data and from policy documents the signed-in
 user is permitted to read.
 
-> **Status: first slice running on Azure (2026-12-04).** Retrieval, the agent and the evaluation gate have
-> run against live Azure services. API Management, the Foundry agents, the web front end and the deployed
-> container are not built or not deployed yet; see the tables below for exactly what has and has not run.
+> **Status: orchestrator hosted on Azure Container Apps (2026-12-04).** Retrieval, the agent, the evaluation
+> gate and the hosted API have run against live Azure services. API Management and the Foundry agents are
+> not deployed yet, and the web app is served from a developer machine; the tables below say exactly what
+> has and has not run.
 
 ## Architecture
 
@@ -28,11 +29,16 @@ flowchart LR
 ```
 
 Solid boxes have run against Azure. The dashed box (API Management) is written but not deployed; until it
-is, the web app calls the orchestrator directly. The orchestrator has run from a developer machine against
-the deployed services; its container has not been deployed yet. No component holds a key: every call
+is, the web app calls the orchestrator directly. The orchestrator runs on Container Apps from the image CI
+publishes to GitHub Container Registry, tagged with its commit. No component holds a key: every call
 between services uses a Microsoft Entra identity.
 
 ## What it looks like
+
+One question that needs both a manager-only policy and live stock, answered by the orchestrator hosted on
+Container Apps (two tools, one answer, 3.0 s):
+
+![A combined policy and stock question answered by the hosted orchestrator](docs/screenshots/hosted-policy-and-stock-answer.jpg)
 
 A policy question, answered from the passages the signed-in user is allowed to read:
 
@@ -43,8 +49,10 @@ bands are readable only by the people team, so the assistant has nothing to answ
 
 ![Stock answered from Cosmos DB; a restricted question refused](docs/screenshots/stock-answer-and-restricted-question.jpg)
 
-Both were captured from the web app running locally against the deployed Azure services, signed in with a
-real Microsoft Entra account. The group badges in the header come from the validated token.
+All three were captured signed in with a real Microsoft Entra account; the group badges in the header come
+from the validated token. The web page itself was served from a developer machine. In the first screenshot
+it calls the hosted orchestrator; the other two were taken earlier, with the orchestrator also running
+locally against the deployed services (the right-hand panel was then titled "Sources").
 
 ## Numbers sheet (measured 2026-12-04, West US 3)
 
@@ -118,16 +126,15 @@ The search service and the model are replaced by test doubles in these tests. Th
 | Agent answering from live search, Cosmos DB and model | `storeops ask` | Baseline report above |
 | Evaluation gate | `storeops eval run` | PASS on the baseline |
 
-The Container App currently runs a placeholder image; the orchestrator image has not been built or deployed.
+| Orchestrator on Container Apps: image pulled from GitHub Container Registry, user-assigned managed identity, scale to zero, liveness and readiness probes | `infra/modules/apps.bicep`, `Dockerfile` | Health and readiness 200; unauthenticated call 401; answered through the web app with a real token |
 
 ## Written, not yet run
 
 | Area | Where | State |
 |---|---|---|
 | API Management: assistant API (token validation, per-user rate limit) and models API (workload token validation, token budget, token metrics, circuit breaker) | `infra/modules/apim.bicep`, `infra/apim/*.xml` | Not deployed |
-| Container image | `Dockerfile` | Not built yet |
 | Deploy and teardown scripts | `scripts/` | Shell syntax checked only |
-| CI workflow: lint, tests, Bicep compile, image build | `.github/workflows/ci.yml` | Not run (repository not pushed) |
+| Hosting the web app on App Service | not written | Served locally for now |
 
 ## Design decisions
 

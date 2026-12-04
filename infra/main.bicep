@@ -52,6 +52,9 @@ param apiAudience string = ''
 @description('Map of audience key to Entra group object ID, as JSON. Empty until scripts/entra-setup.sh has run.')
 param groupIdsJson string = '{}'
 
+@description('Comma-separated browser origins allowed to call the orchestrator directly (the web front end).')
+param corsOrigins string = ''
+
 @description('Deploy Azure Container Registry (Basic). Off by default: public images can be pulled from GitHub Container Registry at no cost.')
 param deployRegistry bool = false
 
@@ -165,6 +168,7 @@ module apps 'modules/apps.bicep' = {
     embeddingDimensions: embeddingDimensions
     apiAudience: apiAudience
     groupIdsJson: groupIdsJson
+    corsOrigins: corsOrigins
   }
 }
 

@@ -20,6 +20,7 @@ param embeddingModelName string
 param embeddingDimensions int
 param apiAudience string
 param groupIdsJson string
+param corsOrigins string
 
 // The placeholder image used before the first push listens on 80; the orchestrator listens on 8000.
 var isPlaceholder = startsWith(image, 'mcr.microsoft.com/')
@@ -86,6 +87,7 @@ resource orchestrator 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'STOREOPS_TENANT_ID', value: tenant().tenantId }
             { name: 'STOREOPS_API_AUDIENCE', value: apiAudience }
             { name: 'STOREOPS_GROUP_IDS', value: groupIdsJson }
+            { name: 'STOREOPS_CORS_ORIGINS', value: corsOrigins }
             { name: 'STOREOPS_OPENAI_ENDPOINT', value: openAiEndpoint }
             { name: 'STOREOPS_SEARCH_ENDPOINT', value: searchEndpoint }
             { name: 'STOREOPS_COSMOS_ENDPOINT', value: cosmosEndpoint }
