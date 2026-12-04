@@ -176,6 +176,9 @@ The search service and the model are replaced by test doubles in these tests. Th
 
 ## Design decisions
 
+New to the project? [docs/how-it-works.md](docs/how-it-works.md) follows one request through the system
+in plain language.
+
 Architecture decision records are in [docs/adr](docs/adr/README.md). The runbook for creating the Azure
 environment is [docs/azure-setup.md](docs/azure-setup.md).
 
@@ -192,4 +195,4 @@ uv run pytest
 ## Not built yet
 
 API Management deployment, hosting the web front end on App Service, the AKS deployment, the deployment
-workflow with the evaluation gate, the Well-Architected review and the explanation guide.
+workflow with the evaluation gate and the Well-Architected review.
