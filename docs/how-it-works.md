@@ -168,7 +168,22 @@ Every Azure resource is described in Bicep files under `infra/`. One deployment 
 them with the same settings every time, and one teardown command removes them. Nothing about the
 environment depends on someone remembering which buttons were clicked.
 
-## What is not finished
+## 11. The front door and the release pipeline
 
-The API gateway (API Management) is written but not deployed, and the web page is served from a developer
-machine rather than from Azure. The README's status section is the source of truth for what has run.
+**The gateway.** The web app does not call the orchestrator directly. It calls API Management, which
+rejects any request without a valid token before it reaches application code, and only accepts browser
+calls from the one web address. The orchestrator checks the token again, so a mistake in one layer is
+caught by the other.
+
+**Releasing a change.** When code is pushed, GitHub runs the tests, builds the container image, and then
+runs the 72-question evaluation against the live services. Only if that passes does it switch the running
+service to the new image. GitHub signs in to Azure without any stored password: Azure is told to trust
+runs from this repository's main branch, and exchanges GitHub's short-lived proof for a short-lived Azure
+token.
+
+## What was left out
+
+AKS was not deployed (this workload does not need a cluster), the endpoints are public rather than on a
+private network, and the gateway runs on a free tier that cannot enforce per-user rate limits or token
+budgets. The README's status section is the source of truth for what has run, and the
+[Well-Architected review](well-architected.md) lists what production would need.
