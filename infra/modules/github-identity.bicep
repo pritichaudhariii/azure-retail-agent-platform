@@ -9,8 +9,8 @@
 param location string
 param tags object
 param identityName string
-@description('owner/name of the repository whose main branch may deploy.')
-param repository string
+@description('Exact subject claim GitHub presents for a run on the main branch. GitHub includes the numeric owner and repository IDs: repo:<owner>@<ownerId>/<repo>@<repoId>:ref:refs/heads/main')
+param subject string
 param foundryAccountName string
 param searchName string
 param cosmosName string
@@ -36,7 +36,7 @@ resource federation 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedI
   name: 'github-main'
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${repository}:ref:refs/heads/main'
+    subject: subject
     audiences: ['api://AzureADTokenExchange']
   }
 }

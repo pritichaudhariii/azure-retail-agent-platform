@@ -58,8 +58,8 @@ param corsOrigins string = ''
 @description('Deploy Azure Container Registry (Basic). Off by default: public images can be pulled from GitHub Container Registry at no cost.')
 param deployRegistry bool = false
 
-@description('owner/name of the GitHub repository whose main branch may release. Empty = no release identity.')
-param githubRepository string = ''
+@description('Subject claim of the GitHub Actions identity allowed to release (see modules/github-identity.bicep). Empty = no release identity.')
+param githubSubject string = ''
 
 @description('Deploy API Management.')
 param deployApim bool = false
@@ -208,13 +208,13 @@ module apps 'modules/apps.bicep' = {
   }
 }
 
-module githubIdentity 'modules/github-identity.bicep' = if (!empty(githubRepository)) {
+module githubIdentity 'modules/github-identity.bicep' = if (!empty(githubSubject)) {
   name: 'github-identity'
   params: {
     location: location
     tags: tags
     identityName: names.githubIdentity
-    repository: githubRepository
+    subject: githubSubject
     foundryAccountName: names.foundry
     searchName: names.search
     cosmosName: names.cosmos
@@ -224,7 +224,7 @@ module githubIdentity 'modules/github-identity.bicep' = if (!empty(githubReposit
   dependsOn: [core, data, foundry, apps]
 }
 
-output GITHUB_RELEASE_CLIENT_ID string = !empty(githubRepository) ? githubIdentity!.outputs.clientId : ''
+output GITHUB_RELEASE_CLIENT_ID string = !empty(githubSubject) ? githubIdentity!.outputs.clientId : ''
 output AZURE_LOCATION string = location
 output REGISTRY_LOGIN_SERVER string = core.outputs.registryLoginServer
 output REGISTRY_NAME string = deployRegistry ? names.registry : ''
