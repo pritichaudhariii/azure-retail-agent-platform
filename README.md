@@ -125,7 +125,6 @@ The search service and the model are replaced by test doubles in these tests. Th
 | Data load and index build with Microsoft Entra authentication only | `storeops cosmos seed`, `storeops index create`, `storeops index ingest` | 302 Cosmos DB items, 70 indexed passages |
 | Agent answering from live search, Cosmos DB and model | `storeops ask` | Baseline report above |
 | Evaluation gate | `storeops eval run` | PASS on the baseline |
-
 | Orchestrator on Container Apps: image pulled from GitHub Container Registry, user-assigned managed identity, scale to zero, liveness and readiness probes | `infra/modules/apps.bicep`, `Dockerfile` | Health and readiness 200; unauthenticated call 401; answered through the web app with a real token |
 
 ## Written, not yet run
