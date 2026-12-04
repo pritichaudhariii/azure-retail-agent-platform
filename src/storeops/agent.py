@@ -71,7 +71,8 @@ def _caller(config: RunnableConfig) -> Caller:
     return caller
 
 
-def build_tools(store_data: StoreData, retriever: PolicyRetriever) -> list:
+def build_tools(store_data: StoreData, retriever: PolicyRetriever | None) -> list:
+    """The tool set. Without a retriever the policy tool is left out (used by the Foundry-hosted variant)."""
     valid_stores = set(store_data.store_ids())
 
     def _check_store(store_id: str) -> str | None:
@@ -117,6 +118,7 @@ def build_tools(store_data: StoreData, retriever: PolicyRetriever) -> list:
         Args:
             query: What to look for, in plain language.
         """
+        assert retriever is not None
         passages = retriever.search(query, _caller(config).group_ids)
         if not passages:
             return "No passages found in the documents available to this user.", []
@@ -125,14 +127,20 @@ def build_tools(store_data: StoreData, retriever: PolicyRetriever) -> list:
         )
         return rendered, passages
 
+    if retriever is None:
+        return [check_inventory, list_promotions]
     return [check_inventory, list_promotions, search_policies]
 
 
-def build_graph(model: BaseChatModel, tools: list, max_steps: int):
+def build_graph(model: BaseChatModel, tools: list, max_steps: int, system_prompt: str | None = None):
+    """Compile the tool loop. ``system_prompt`` is for hosts that pass only the user's messages."""
     bound = model.bind_tools(tools)
 
     def call_model(state: MessagesState) -> dict:
-        return {"messages": [bound.invoke(state["messages"])]}
+        messages = state["messages"]
+        if system_prompt is not None:
+            messages = [SystemMessage(system_prompt), *messages]
+        return {"messages": [bound.invoke(messages)]}
 
     def route(state: MessagesState) -> str:
         """Run the requested tools, unless the model has used up its step budget."""

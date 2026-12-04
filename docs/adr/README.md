@@ -12,6 +12,7 @@ record says so.
 | [0002](0002-retrieval-design.md) | Retrieval design | Hybrid retrieval and reranking run inside Azure AI Search in one request, not composed in application code. |
 | [0003](0003-agent-tool-boundary.md) | Agent and tool boundary | One LangGraph loop, three narrow read-only tools, validated arguments, a step budget, identity outside the model. |
 | [0004](0004-operational-data-store.md) | Operational data store | Cosmos DB for NoSQL partitioned by store, Entra-only access; when Azure SQL would be the better choice. |
+| [0005](0005-foundry-agent-topology.md) | Foundry agent topology | One linked external agent, one hosted agent, one prompt agent, and what running each one showed. |
 
 ## To be written once there is evidence
 
@@ -22,7 +23,5 @@ measurements that support them, not before.
   and why, with cold-start, latency and cost observations.
 - **API gateway design.** API Management in front of the assistant: token validation, per-user rate limits,
   token limits and token metrics, and the tier chosen.
-- **Foundry agent topology.** Which parts run as a prompt agent, a hosted agent and a linked external
-  agent, and how one trace spans them.
 - **Release gate.** What the pipeline measures before a revision takes traffic, the thresholds, and what
   happens on failure.

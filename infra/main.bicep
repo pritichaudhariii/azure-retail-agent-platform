@@ -130,6 +130,17 @@ module foundry 'modules/foundry.bicep' = {
   }
 }
 
+module foundryConnections 'modules/foundry-connections.bicep' = {
+  name: 'foundry-connections'
+  params: {
+    foundryAccountName: names.foundry
+    projectName: names.project
+    appInsightsName: names.insights
+    searchName: names.search
+  }
+  dependsOn: [core, data, foundry]
+}
+
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'
   params: {

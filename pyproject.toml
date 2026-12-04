@@ -29,6 +29,11 @@ dependencies = [
 [project.scripts]
 storeops = "storeops.cli:main"
 
+[project.optional-dependencies]
+foundry = [
+    "azure-ai-projects>=2.11",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",

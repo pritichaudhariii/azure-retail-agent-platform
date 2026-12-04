@@ -5,9 +5,9 @@ a store-operations assistant for a fictional grocery chain, Larkfield Markets. S
 promotions and company policy; answers come from operational data and from policy documents the signed-in
 user is permitted to read.
 
-> **Status: orchestrator hosted on Azure Container Apps (2026-12-04).** Retrieval, the agent, the evaluation
-> gate and the hosted API have run against live Azure services. API Management and the Foundry agents are
-> not deployed yet, and the web app is served from a developer machine; the tables below say exactly what
+> **Status: orchestrator on Azure Container Apps and three Foundry agents running (2026-12-04).** Retrieval,
+> the agent, the evaluation gate, the hosted API and the Foundry agents have run against live Azure
+> services. API Management is not deployed yet, and the web app is served from a developer machine; the tables below say exactly what
 > has and has not run.
 
 ## Architecture
@@ -53,6 +53,44 @@ All three were captured signed in with a real Microsoft Entra account; the group
 from the validated token. The web page itself was served from a developer machine. In the first screenshot
 it calls the hosted orchestrator; the other two were taken earlier, with the orchestrator also running
 locally against the deployed services (the right-hand panel was then titled "Sources").
+
+## Agents in Microsoft Foundry
+
+Three agents, one of each kind Foundry offers, all created and invoked on 2026-12-04:
+
+![Foundry portal listing a hosted, a prompt and an external agent, all running](docs/screenshots/foundry-three-agent-kinds.jpg)
+
+| Agent | Kind | Where it runs | What it does |
+|---|---|---|---|
+| `storeops-orchestrator` | External (linked) | Azure Container Apps | The full assistant. It needs the user's token to filter documents per user, so it stays outside Foundry and is linked for tracing. Foundry stores its registration only; it does not host or call it. |
+| `stock-and-promotions` | Hosted | Foundry, from a source zip | The same LangGraph tool loop with the two tools that need no per-user check. Foundry builds and runs it and gives it its own identity. No container registry. |
+| `policy-helper` | Prompt | Foundry, no code | All-staff policy questions through the Azure AI Search tool, with a fixed filter that excludes restricted documents. |
+
+Asked "What are the hourly pay bands?", the prompt agent and the hosted agent both decline: one because
+its filter excludes the document, the other because it has no policy tool. Asked "How many units of oat
+milk are on hand at LM-103?", the hosted agent answers 15 units in aisle A12, from Cosmos DB, using its own
+identity.
+
+Why the layout is this way, and five things the deployment showed that the documentation did not, are in
+[ADR 0005](docs/adr/0005-foundry-agent-topology.md). One hosted request traced span by span, from the web
+request through the model, Cosmos DB and Azure AI Search, is in
+[docs/results/trace-2026-12-04.md](docs/results/trace-2026-12-04.md).
+
+```bash
+uv run --extra foundry python scripts/foundry_agents.py link-external
+```
+
+```bash
+uv run --extra foundry python scripts/foundry_agents.py create-prompt
+```
+
+```bash
+uv run --extra foundry python scripts/deploy_hosted_agent.py
+```
+
+```bash
+uv run --extra foundry python scripts/foundry_agents.py grant-hosted-roles
+```
 
 ## Numbers sheet (measured 2026-12-04, West US 3)
 
@@ -125,6 +163,7 @@ The search service and the model are replaced by test doubles in these tests. Th
 | Data load and index build with Microsoft Entra authentication only | `storeops cosmos seed`, `storeops index create`, `storeops index ingest` | 302 Cosmos DB items, 70 indexed passages |
 | Agent answering from live search, Cosmos DB and model | `storeops ask` | Baseline report above |
 | Evaluation gate | `storeops eval run` | PASS on the baseline |
+| Foundry agents: linked external, hosted (source zip) and prompt (Azure AI Search tool); project connections to Application Insights and Search | `scripts/foundry_agents.py`, `scripts/deploy_hosted_agent.py`, `agents/`, `infra/modules/foundry-connections.bicep` | All three listed as Running and invoked; see ADR 0005 |
 | Orchestrator on Container Apps: image pulled from GitHub Container Registry, user-assigned managed identity, scale to zero, liveness and readiness probes | `infra/modules/apps.bicep`, `Dockerfile` | Health and readiness 200; unauthenticated call 401; answered through the web app with a real token |
 
 ## Written, not yet run
@@ -152,6 +191,5 @@ uv run pytest
 
 ## Not built yet
 
-Microsoft Foundry agents (prompt, hosted and linked external), hosting the web front end on App Service, the AKS
-deployment, the deployment workflow with the evaluation gate, measured results, the Well-Architected review
-and the explanation guide.
+API Management deployment, hosting the web front end on App Service, the AKS deployment, the deployment
+workflow with the evaluation gate, the Well-Architected review and the explanation guide.
