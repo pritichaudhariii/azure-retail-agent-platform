@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # The four audiences used by the document corpus. Each maps to one Entra security group.
 GROUP_KEYS = ("all-staff", "store-managers", "loss-prevention", "people-team")
@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # {"all-staff": "<group object id>", ...}; written by scripts/entra-setup.sh
     group_ids: dict[str, str] = Field(default_factory=dict)
 
+    # Browser origins allowed to call the API directly (the web front end). Empty = no CORS headers.
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     # --- telemetry ---
     applicationinsights_connection_string: str = ""
     agent_name: str = "storeops-orchestrator"
@@ -63,6 +66,18 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return json.loads(value) if value.strip() else {}
         return value
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    def audience_keys_for(self, group_ids: tuple[str, ...] | list[str]) -> list[str]:
+        """Translate group object IDs back to audience keys, for display only."""
+        by_id = {object_id: key for key, object_id in self.group_ids.items()}
+        return sorted(by_id[g] for g in group_ids if g in by_id)
 
     def group_id_for(self, key: str) -> str:
         try:

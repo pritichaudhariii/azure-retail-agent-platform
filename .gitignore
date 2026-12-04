@@ -12,3 +12,6 @@ dist/
 .azure-outputs.json
 evals/reports/
 .groups.json
+.apps.json
+web/config.js
+.claude/

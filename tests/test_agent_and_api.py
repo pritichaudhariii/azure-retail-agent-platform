@@ -246,3 +246,39 @@ def test_dev_auth_is_refused_on_azure_compute(settings, monkeypatch):
 def test_entra_mode_requires_configuration(settings):
     with pytest.raises(RuntimeError, match="needs"):
         create_app(settings.model_copy(update={"auth_mode": "entra", "tenant_id": ""}), lambda: None, None)
+
+
+def test_me_and_store_selection(store_data, backend, settings, entra_settings, signing_key):
+    agent, model = make_agent([AIMessage(content="ok")], store_data, backend, settings)
+    cors = entra_settings.model_copy(update={"cors_origins": ["http://localhost:5173"]})
+    client = TestClient(create_app(cors, lambda: agent, lambda _: signing_key.public_key()))
+    headers = {"Authorization": f"Bearer {make_token(signing_key, entra_settings)}"}
+    me = client.get("/v1/me", headers=headers).json()
+    assert me["audiences"] == ["all-staff", "store-managers"] and len(me["stores"]) == 6
+    assert (
+        client.post("/v1/chat", json={"message": "x", "store_id": "LM-999"}, headers=headers).status_code
+        == 422
+    )
+    assert (
+        client.post("/v1/chat", json={"message": "x", "store_id": "LM-104"}, headers=headers).status_code
+        == 200
+    )
+    assert "LM-104" in model.seen[0][0].content
+    preflight = client.options(
+        "/v1/chat",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
+    )
+    assert preflight.headers["access-control-allow-origin"] == "http://localhost:5173"
+    blocked = client.options(
+        "/v1/chat", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
+    )
+    assert "access-control-allow-origin" not in blocked.headers
+
+
+def test_unreachable_signing_keys_are_a_503_not_a_401(signing_key, entra_settings):
+    def unreachable(_token: str):
+        raise jwt.PyJWKClientConnectionError("network down")
+
+    with pytest.raises(AuthError) as error:
+        authenticate(f"Bearer {make_token(signing_key, entra_settings)}", entra_settings, unreachable)
+    assert error.value.status == 503 and "network" not in error.value.detail

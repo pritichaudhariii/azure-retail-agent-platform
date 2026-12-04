@@ -9,6 +9,43 @@ user is permitted to read.
 > run against live Azure services. API Management, the Foundry agents, the web front end and the deployed
 > container are not built or not deployed yet; see the tables below for exactly what has and has not run.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    user([Store staff]) --> web["Web app<br/>Entra sign-in, PKCE"]
+    web -- "user access token" --> apim["API Management<br/>validate token · rate limit"]
+    apim --> orch["Orchestrator<br/>LangGraph on Container Apps"]
+    orch -- "single-partition queries" --> cosmos[("Cosmos DB<br/>inventory · promotions")]
+    orch -- "hybrid query + group filter" --> search[("Azure AI Search<br/>policy passages")]
+    orch -- "chat · embeddings" --> foundry["Microsoft Foundry<br/>gpt-4.1-mini · text-embedding-3-small"]
+    orch -. "OpenTelemetry" .-> insights["Application Insights"]
+    entra["Microsoft Entra ID<br/>users · groups · managed identity"] -.-> web
+    entra -.-> orch
+
+    classDef planned stroke-dasharray: 5 5,color:#666;
+    class apim planned;
+```
+
+Solid boxes have run against Azure. The dashed box (API Management) is written but not deployed; until it
+is, the web app calls the orchestrator directly. The orchestrator has run from a developer machine against
+the deployed services; its container has not been deployed yet. No component holds a key: every call
+between services uses a Microsoft Entra identity.
+
+## What it looks like
+
+A policy question, answered from the passages the signed-in user is allowed to read:
+
+![A refund question answered with the policy passages retrieved](docs/screenshots/policy-answer-with-sources.jpg)
+
+A stock question answered from Cosmos DB, then a question about pay bands asked by a store manager. Pay
+bands are readable only by the people team, so the assistant has nothing to answer from:
+
+![Stock answered from Cosmos DB; a restricted question refused](docs/screenshots/stock-answer-and-restricted-question.jpg)
+
+Both were captured from the web app running locally against the deployed Azure services, signed in with a
+real Microsoft Entra account. The group badges in the header come from the validated token.
+
 ## Numbers sheet (measured 2026-12-04, West US 3)
 
 Every figure here comes from [docs/results/baseline-2026-12-04.md](docs/results/baseline-2026-12-04.md),
@@ -66,6 +103,7 @@ How to read these numbers:
 | Permission-trimmed retrieval in four modes (keyword, vector, hybrid, hybrid + semantic) | `src/storeops/retrieval.py` | same, including 12 restricted-document probes |
 | LangGraph orchestrator with three read-only tools and a step budget; caller identity kept out of the model's reach | `src/storeops/agent.py` | `tests/test_agent_and_api.py` |
 | API with Microsoft Entra token validation (signature, issuer, audience, scope, group claims, overage) | `src/storeops/auth.py`, `src/storeops/api.py` | same |
+| Web front end: Entra sign-in (MSAL, authorization code with PKCE), chat, retrieved passages, request details | `web/` | Run locally against Azure with a real sign-in (screenshots above) |
 | Evaluation harness and release gate: retrieval hit rate and rank per mode, answer accuracy, restricted-content leak checks, latency and tokens, thresholds in `evals/thresholds.yaml` | `src/storeops/evaluation.py`, `evals/` | `tests/test_evaluation.py` |
 
 The search service and the model are replaced by test doubles in these tests. They prove the logic
@@ -108,6 +146,6 @@ uv run pytest
 
 ## Not built yet
 
-Microsoft Foundry agents (prompt, hosted and linked external), the web front end on App Service, the AKS
+Microsoft Foundry agents (prompt, hosted and linked external), hosting the web front end on App Service, the AKS
 deployment, the deployment workflow with the evaluation gate, measured results, the Well-Architected review
 and the explanation guide.

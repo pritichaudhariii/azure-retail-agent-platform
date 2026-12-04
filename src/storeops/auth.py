@@ -12,9 +12,12 @@ Graph call, which this service deliberately has no permission to make.
 
 from __future__ import annotations
 
+import logging
+import ssl
 from collections.abc import Callable, Mapping
 from typing import Any
 
+import certifi
 import jwt
 
 from storeops.agent import Caller
@@ -29,11 +32,16 @@ class AuthError(Exception):
 
 
 KeyResolver = Callable[[str], Any]
+_log = logging.getLogger("storeops.auth")
 
 
 def jwks_key_resolver(tenant_id: str) -> KeyResolver:
     client = jwt.PyJWKClient(
-        f"https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys", cache_keys=True, lifespan=3600
+        f"https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys",
+        cache_keys=True,
+        lifespan=3600,
+        # An explicit CA bundle: the interpreter's default trust store is not reliable on every platform.
+        ssl_context=ssl.create_default_context(cafile=certifi.where()),
     )
     return lambda token: client.get_signing_key_from_jwt(token).key
 
@@ -64,16 +72,27 @@ def authenticate(authorization: str | None, settings: Settings, resolve_key: Key
         raise AuthError(401, "missing bearer token")
     token = authorization[7:].strip()
     try:
+        key = resolve_key(token)
+    except jwt.PyJWKClientConnectionError as exc:
+        # Our problem, not the caller's: the signing keys could not be fetched.
+        _log.error("signing keys unavailable: %s", exc)
+        raise AuthError(503, "token validation is temporarily unavailable") from exc
+    except jwt.PyJWTError as exc:
+        _log.info("token rejected: %s", exc)
+        raise AuthError(401, "invalid token") from exc
+    try:
         claims = jwt.decode(
             token,
-            key=resolve_key(token),
+            key=key,
             algorithms=["RS256"],
             audience=settings.api_audience,
             issuer=f"https://login.microsoftonline.com/{settings.tenant_id}/v2.0",
             options={"require": ["exp", "iss", "aud"]},
         )
     except jwt.PyJWTError as exc:
-        raise AuthError(401, f"invalid token: {exc}") from exc
+        # The reason goes to the log, not to the caller.
+        _log.info("token rejected: %s", exc)
+        raise AuthError(401, "invalid token") from exc
     return caller_from_claims(claims, settings)
 
 

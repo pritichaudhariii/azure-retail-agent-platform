@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StoreOps Assistant · Larkfield Markets</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">LM</span>
+        <div>
+          <div class="brand-name">StoreOps Assistant</div>
+          <div class="brand-sub">Larkfield Markets · internal</div>
+        </div>
+      </div>
+      <div class="session" id="session" hidden>
+        <label class="store">
+          <span>Store</span>
+          <select id="store"></select>
+        </label>
+        <div class="identity">
+          <div class="identity-name" id="user-name"></div>
+          <div class="badges" id="audiences" aria-label="Document audiences you belong to"></div>
+        </div>
+        <button class="button quiet" id="sign-out" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="signin" id="signin" hidden>
+        <h1>Sign in to ask about stock, promotions and policy</h1>
+        <p>
+          Answers come from store data and from the policy documents your account is permitted to read.
+          Access follows your Microsoft Entra group membership.
+        </p>
+        <button class="button primary" id="sign-in" type="button">Sign in with Microsoft</button>
+        <p class="error" id="signin-error" role="alert" hidden></p>
+      </section>
+
+      <section class="workspace" id="workspace" hidden>
+        <div class="conversation">
+          <ol class="messages" id="messages" aria-live="polite"></ol>
+          <div class="suggestions" id="suggestions">
+            <button type="button" class="chip">How many units of oat milk are on hand, and where is it shelved?</button>
+            <button type="button" class="chip">Which products are on promotion on 2026-12-09?</button>
+            <button type="button" class="chip">Can I refund an item without a receipt?</button>
+            <button type="button" class="chip">What are the hourly pay bands?</button>
+          </div>
+          <form class="composer" id="composer" autocomplete="off">
+            <label class="sr-only" for="question">Your question</label>
+            <textarea id="question" rows="1" maxlength="2000" placeholder="Ask about stock, promotions or policy" required></textarea>
+            <button class="button primary" id="send" type="submit">Ask</button>
+          </form>
+        </div>
+
+        <aside class="details" aria-label="Details of the last answer">
+          <h2>Passages retrieved</h2>
+          <ul class="sources" id="sources"><li class="empty">Policy passages retrieved for the last question appear here.</li></ul>
+          <h2>Request</h2>
+          <dl class="facts" id="facts">
+            <dt>Tools called</dt><dd id="fact-tools">–</dd>
+            <dt>Tokens in / out</dt><dd id="fact-tokens">–</dd>
+            <dt>Response time</dt><dd id="fact-latency">–</dd>
+            <dt>Trace ID</dt><dd id="fact-trace" class="mono">–</dd>
+          </dl>
+        </aside>
+      </section>
+    </main>
+
+    <script src="vendor/msal-browser-5.31.0.min.js"></script>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

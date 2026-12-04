@@ -2,9 +2,11 @@
 
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 
@@ -12,13 +14,25 @@ from storeops import __version__
 from storeops.agent import Caller, StoreOpsAgent
 from storeops.auth import AuthError, KeyResolver, authenticate, dev_caller
 from storeops.config import Settings
+from storeops.corpus import STORES
 
 # Set by the platform on every Azure compute option this repository deploys to.
 _AZURE_MARKERS = ("CONTAINER_APP_NAME", "WEBSITE_SITE_NAME", "KUBERNETES_SERVICE_HOST")
 
 
+STORE_IDS = {store_id for store_id, _, _ in STORES}
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    # The store the user is working in. A convenience for "do we have...", not an authorization boundary.
+    store_id: str | None = None
+
+
+class Me(BaseModel):
+    user_id: str
+    audiences: list[str]
+    stores: list[dict[str, str]]
 
 
 class Citation(BaseModel):
@@ -47,6 +61,14 @@ def create_app(
         raise RuntimeError("auth_mode=entra needs tenant_id, api_audience and a signing-key resolver")
 
     app = FastAPI(title="StoreOps orchestrator", version=__version__, docs_url=None, redoc_url=None)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type"],
+            max_age=600,
+        )
     state: dict[str, StoreOpsAgent] = {}
 
     def get_agent() -> StoreOpsAgent:
@@ -79,12 +101,25 @@ def create_app(
         get_agent()
         return {"status": "ready"}
 
+    @app.get("/v1/me", response_model=Me)
+    def me(caller: Annotated[Caller, Depends(get_caller)]) -> Me:
+        """Who the API thinks you are: the audiences it derived from your token."""
+        return Me(
+            user_id=caller.user_id,
+            audiences=settings.audience_keys_for(caller.group_ids),
+            stores=[{"store_id": store_id, "name": name} for store_id, name, _ in STORES],
+        )
+
     @app.post("/v1/chat", response_model=ChatResponse)
     def chat(
         request: ChatRequest,
         caller: Annotated[Caller, Depends(get_caller)],
         agent: Annotated[StoreOpsAgent, Depends(get_agent)],
     ) -> ChatResponse:
+        if request.store_id is not None:
+            if request.store_id not in STORE_IDS:
+                raise HTTPException(422, f"unknown store '{request.store_id}'")
+            caller = replace(caller, home_store=request.store_id)
         result = agent.ask(request.message, caller)
         span_context = trace.get_current_span().get_span_context()
         trace_id = f"{span_context.trace_id:032x}" if span_context.is_valid else ""
