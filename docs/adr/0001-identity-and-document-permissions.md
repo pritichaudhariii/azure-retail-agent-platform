@@ -3,11 +3,12 @@
 ## Status
 
 Accepted. Implemented in `src/storeops/auth.py`, `src/storeops/retrieval.py`, `src/storeops/search_index.py`
-and `src/storeops/agent.py`, and covered by unit tests against test doubles. The API Management policy is not
-written yet. Nothing in this record has been exercised against a live Azure service.
+and `src/storeops/agent.py`, covered by unit tests, and run on Azure.
 
-**To be measured after deployment:** the 12 restricted-document probes in `evals/gold_policy.jsonl` run
-against the deployed index, with a required result of zero restricted passages returned.
+**Measured 2026-12-04:** the 12 restricted-document probes returned zero restricted passages in each of the
+four retrieval modes, and the full assistant leaked no restricted document or fact
+([baseline report](../results/baseline-2026-12-04.md)). Token validation was exercised with real Microsoft
+Entra tokens from the web app, against the orchestrator on Container Apps.
 
 ## Context
 
@@ -20,7 +21,7 @@ audience. A model instruction ("do not reveal HR documents") is not an access co
 
 1. **Callers authenticate with Microsoft Entra ID.** The API accepts a bearer token and checks, in order:
    signature against the tenant's published keys, issuer, audience, expiry, the `Assistant.Ask` scope, and
-   the `groups` claim. API Management is planned to validate the same token at the edge. The API validates
+   the `groups` claim. API Management validates the same token at the edge when it is deployed in front. The API validates
    it again because the container is reachable from inside the network, and a service that trusts a header
    because the gateway checked it fails open when a request is misrouted.
 2. **Permissions travel with each passage.** Every passage in the index carries `group_ids`: the Entra

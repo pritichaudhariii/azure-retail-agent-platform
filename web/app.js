@@ -159,6 +159,7 @@
         return option;
       }),
     );
+    $("starting").hidden = true;
     $("session").hidden = false;
     $("workspace").hidden = false;
     $("signin").hidden = true;
@@ -166,6 +167,7 @@
   }
 
   function showSignIn(message) {
+    $("starting").hidden = true;
     $("signin").hidden = false;
     $("workspace").hidden = true;
     $("session").hidden = true;

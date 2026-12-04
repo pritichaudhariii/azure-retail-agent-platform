@@ -58,8 +58,18 @@ param corsOrigins string = ''
 @description('Deploy Azure Container Registry (Basic). Off by default: public images can be pulled from GitHub Container Registry at no cost.')
 param deployRegistry bool = false
 
-@description('Deploy API Management (Developer tier; provisioning takes 30-60 minutes).')
+@description('owner/name of the GitHub repository whose main branch may release. Empty = no release identity.')
+param githubRepository string = ''
+
+@description('Deploy API Management.')
 param deployApim bool = false
+
+@description('API Management tier. Consumption has no standing cost; Developer adds per-user rate limits and the model gateway.')
+@allowed(['Consumption', 'Developer'])
+param apimSku string = 'Consumption'
+
+@description('Deploy the web front end to App Service (Free tier).')
+param deployWeb bool = false
 
 @description('Publisher e-mail shown in API Management. Required when deployApim is true.')
 param apimPublisherEmail string = ''
@@ -77,6 +87,9 @@ var names = {
   environment: '${prefix}-cae-${suffix}'
   orchestrator: '${prefix}-orchestrator'
   apim: '${prefix}-apim-${suffix}'
+  webPlan: '${prefix}-plan-web'
+  githubIdentity: '${prefix}-id-github'
+  web: '${prefix}-web-${suffix}'
 }
 var tags = {
   workload: 'storeops'
@@ -141,6 +154,16 @@ module foundryConnections 'modules/foundry-connections.bicep' = {
   dependsOn: [core, data, foundry]
 }
 
+module web 'modules/web.bicep' = if (deployWeb) {
+  name: 'web'
+  params: {
+    location: location
+    tags: tags
+    planName: names.webPlan
+    siteName: names.web
+  }
+}
+
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'
   params: {
@@ -154,6 +177,8 @@ module apim 'modules/apim.bicep' = if (deployApim) {
     orchestratorFqdn: apps.outputs.orchestratorFqdn
     workloadClientId: core.outputs.identityClientId
     apiAudience: apiAudience
+    sku: apimSku
+    webOrigin: deployWeb ? web!.outputs.origin : ''
   }
 }
 
@@ -183,6 +208,23 @@ module apps 'modules/apps.bicep' = {
   }
 }
 
+module githubIdentity 'modules/github-identity.bicep' = if (!empty(githubRepository)) {
+  name: 'github-identity'
+  params: {
+    location: location
+    tags: tags
+    identityName: names.githubIdentity
+    repository: githubRepository
+    foundryAccountName: names.foundry
+    searchName: names.search
+    cosmosName: names.cosmos
+    containerAppName: names.orchestrator
+    workloadIdentityName: names.identity
+  }
+  dependsOn: [core, data, foundry, apps]
+}
+
+output GITHUB_RELEASE_CLIENT_ID string = !empty(githubRepository) ? githubIdentity!.outputs.clientId : ''
 output AZURE_LOCATION string = location
 output REGISTRY_LOGIN_SERVER string = core.outputs.registryLoginServer
 output REGISTRY_NAME string = deployRegistry ? names.registry : ''
@@ -194,4 +236,6 @@ output STOREOPS_SEARCH_ENDPOINT string = data.outputs.searchEndpoint
 output STOREOPS_COSMOS_ENDPOINT string = data.outputs.cosmosEndpoint
 output FOUNDRY_PROJECT_ENDPOINT string = foundry.outputs.projectEndpoint
 output APPLICATIONINSIGHTS_NAME string = names.insights
+output WEB_SITE_NAME string = deployWeb ? web!.outputs.siteName : ''
+output WEB_ORIGIN string = deployWeb ? web!.outputs.origin : ''
 output APIM_GATEWAY_URL string = deployApim ? apim!.outputs.gatewayUrl : ''

@@ -1,9 +1,11 @@
-// API Management (Developer tier) as the single entry point:
-//   /assistant  -> the orchestrator (user tokens, per-user rate limit)
+// API Management as the single entry point:
+//   /assistant  -> the orchestrator (user tokens; per-user rate limit on tiers that support it)
 //   /models     -> Foundry model deployments (workload tokens, token budget, token metrics)
 //
-// Developer tier: no SLA and a single unit, which is right for an evaluation environment and wrong for
-// production (see docs/adr). The Consumption tier is cheaper but does not support llm-token-limit.
+// Two tiers are supported, and the difference is the point:
+//   Consumption - no standing cost, first million calls a month free. Supports token validation and CORS.
+//                 Does not support rate-limit-by-key or llm-token-limit, so /models is not deployed on it.
+//   Developer   - everything in this file, with no SLA: right for evaluation, wrong for production.
 
 param location string
 param tags object
@@ -16,12 +18,18 @@ param foundryEndpoint string
 param orchestratorFqdn string
 param workloadClientId string
 param apiAudience string
+@allowed(['Consumption', 'Developer'])
+param sku string
+@description('Browser origin of the web front end, allowed by the CORS policy.')
+param webOrigin string
+
+var isConsumption = sku == 'Consumption'
 
 resource apim 'Microsoft.ApiManagement/service@2023-09-01-preview' = {
   name: apimName
   location: location
   tags: tags
-  sku: { name: 'Developer', capacity: 1 }
+  sku: { name: sku, capacity: isConsumption ? 0 : 1 }
   identity: { type: 'SystemAssigned' }
   properties: {
     publisherEmail: publisherEmail
@@ -39,6 +47,12 @@ resource apiAudienceValue 'Microsoft.ApiManagement/service/namedValues@2023-09-0
   parent: apim
   name: 'api-audience'
   properties: { displayName: 'api-audience', value: empty(apiAudience) ? 'not-configured' : apiAudience }
+}
+
+resource webOriginValue 'Microsoft.ApiManagement/service/namedValues@2023-09-01-preview' = {
+  parent: apim
+  name: 'web-origin'
+  properties: { displayName: 'web-origin', value: empty(webOrigin) ? 'https://not-configured.invalid' : webOrigin }
 }
 
 resource workloadClientIdValue 'Microsoft.ApiManagement/service/namedValues@2023-09-01-preview' = {
@@ -79,7 +93,7 @@ resource orchestratorBackend 'Microsoft.ApiManagement/service/backends@2023-09-0
   }
 }
 
-resource modelsBackend 'Microsoft.ApiManagement/service/backends@2023-09-01-preview' = {
+resource modelsBackend 'Microsoft.ApiManagement/service/backends@2023-09-01-preview' = if (!isConsumption) {
   parent: apim
   name: 'foundry-models'
   properties: {
@@ -127,17 +141,29 @@ resource chatOperation 'Microsoft.ApiManagement/service/apis/operations@2023-09-
   }
 }
 
+resource meOperation 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = {
+  parent: assistantApi
+  name: 'me'
+  properties: {
+    displayName: 'Who am I'
+    method: 'GET'
+    urlTemplate: '/v1/me'
+  }
+}
+
 resource assistantPolicy 'Microsoft.ApiManagement/service/apis/policies@2023-09-01-preview' = {
   parent: assistantApi
   name: 'policy'
   properties: {
     format: 'rawxml'
-    value: loadTextContent('../apim/assistant-api.policy.xml')
+    value: isConsumption
+      ? loadTextContent('../apim/assistant-api.consumption.policy.xml')
+      : loadTextContent('../apim/assistant-api.policy.xml')
   }
-  dependsOn: [tenantIdValue, apiAudienceValue, orchestratorBackend]
+  dependsOn: [tenantIdValue, apiAudienceValue, webOriginValue, orchestratorBackend]
 }
 
-resource modelsApi 'Microsoft.ApiManagement/service/apis@2023-09-01-preview' = {
+resource modelsApi 'Microsoft.ApiManagement/service/apis@2023-09-01-preview' = if (!isConsumption) {
   parent: apim
   name: 'models'
   properties: {
@@ -149,7 +175,7 @@ resource modelsApi 'Microsoft.ApiManagement/service/apis@2023-09-01-preview' = {
   }
 }
 
-resource chatCompletions 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = {
+resource chatCompletions 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = if (!isConsumption) {
   parent: modelsApi
   name: 'chat-completions'
   properties: {
@@ -162,7 +188,7 @@ resource chatCompletions 'Microsoft.ApiManagement/service/apis/operations@2023-0
   }
 }
 
-resource embeddings 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = {
+resource embeddings 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = if (!isConsumption) {
   parent: modelsApi
   name: 'embeddings'
   properties: {
@@ -175,7 +201,7 @@ resource embeddings 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-
   }
 }
 
-resource modelsPolicy 'Microsoft.ApiManagement/service/apis/policies@2023-09-01-preview' = {
+resource modelsPolicy 'Microsoft.ApiManagement/service/apis/policies@2023-09-01-preview' = if (!isConsumption) {
   parent: modelsApi
   name: 'policy'
   properties: {
@@ -187,4 +213,4 @@ resource modelsPolicy 'Microsoft.ApiManagement/service/apis/policies@2023-09-01-
 
 output gatewayUrl string = apim.properties.gatewayUrl
 // Set STOREOPS_OPENAI_ENDPOINT to this to route model calls through the gateway.
-output modelsEndpoint string = '${apim.properties.gatewayUrl}/models'
+output modelsEndpoint string = isConsumption ? '' : '${apim.properties.gatewayUrl}/models'

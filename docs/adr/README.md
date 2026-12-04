@@ -13,15 +13,6 @@ record says so.
 | [0003](0003-agent-tool-boundary.md) | Agent and tool boundary | One LangGraph loop, three narrow read-only tools, validated arguments, a step budget, identity outside the model. |
 | [0004](0004-operational-data-store.md) | Operational data store | Cosmos DB for NoSQL partitioned by store, Entra-only access; when Azure SQL would be the better choice. |
 | [0005](0005-foundry-agent-topology.md) | Foundry agent topology | One linked external agent, one hosted agent, one prompt agent, and what running each one showed. |
-
-## To be written once there is evidence
-
-These decisions depend on deployments that have not happened yet. They will be recorded with the
-measurements that support them, not before.
-
-- **Compute choice.** Container Apps, AKS and App Service for the same container: what each was used for
-  and why, with cold-start, latency and cost observations.
-- **API gateway design.** API Management in front of the assistant: token validation, per-user rate limits,
-  token limits and token metrics, and the tier chosen.
-- **Release gate.** What the pipeline measures before a revision takes traffic, the thresholds, and what
-  happens on failure.
+| [0006](0006-compute-choices.md) | Compute choices | Container Apps for the orchestrator, a Foundry hosted agent, App Service for the web front end, and when AKS would be the right answer. |
+| [0007](0007-api-gateway.md) | API gateway | API Management in front of the orchestrator; what the free tier enforces and what needs a dedicated tier. |
+| [0008](0008-release-gate.md) | Release gate | The evaluation that must pass before an image is deployed, and the keyless identity that deploys it. |

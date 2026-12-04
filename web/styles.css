@@ -46,6 +46,8 @@ body { display: flex; flex-direction: column; background: var(--canvas); font-si
 
 main { flex: 1; min-height: 0; display: flex; }
 
+.starting { margin: auto; color: var(--ink-soft); }
+
 .signin { margin: auto; max-width: 460px; padding: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .signin h1 { font-size: 20px; margin: 0 0 8px; }
 .signin p { color: var(--ink-soft); margin: 0 0 20px; }

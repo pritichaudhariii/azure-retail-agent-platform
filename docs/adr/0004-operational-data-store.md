@@ -3,11 +3,12 @@
 ## Status
 
 Accepted for this workload. The query logic is implemented twice in `src/storeops/store_data.py`: an
-in-memory version used by tests, and a Cosmos DB version that has not yet run against a live account. The
-infrastructure template for the account is not written yet.
+in-memory version used by tests, and a Cosmos DB version that runs against the deployed account
+(`infra/modules/data.bicep`: free tier, key authentication disabled).
 
-**To be measured after deployment:** request charge (RU) and latency of the two lookups, and confirmation
-that both run as single-partition queries.
+**Measured 2026-12-04:** all 24 inventory and promotion evaluation questions were answered correctly from
+Cosmos DB. In one traced request the stock lookup took 22 ms as a single-partition query
+([trace](../results/trace-2026-12-04.md)). Request charge (RU) per lookup has not been recorded.
 
 ## Context
 
@@ -26,7 +27,7 @@ Azure Cosmos DB for NoSQL, with:
 - **Queries** are parameterized and pass `partition_key=store_id`, so each lookup reads one logical
   partition. Results are capped at 20 rows.
 - **Authentication** with Microsoft Entra ID through `DefaultAzureCredential`: managed identity in Azure,
-  the developer's `az login` locally. Key-based access is planned to be disabled on the account.
+  the developer's `az login` locally. Key-based access is disabled on the account.
 - **Free tier** on the account, which covers this volume.
 
 `store_id` is the partition key because it is present in every query, it spreads data evenly across stores,

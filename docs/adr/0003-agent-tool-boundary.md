@@ -2,11 +2,12 @@
 
 ## Status
 
-Accepted. Implemented in `src/storeops/agent.py` and covered by `tests/test_agent_and_api.py` with a
-scripted model. The agent has not run against a deployed model.
+Accepted. Implemented in `src/storeops/agent.py`, covered by `tests/test_agent_and_api.py` with a scripted
+model, and run on Azure with gpt-4.1-mini.
 
-**To be measured after deployment:** tool selection accuracy, tokens per answer and step counts on the
-evaluation set.
+**Measured 2026-12-04** on 72 questions ([baseline report](../results/baseline-2026-12-04.md)): the correct
+tool was chosen for all 24 inventory and promotion questions, mean usage was 1368 input and 85 output tokens
+per answer, and no run reached the step limit.
 
 ## Context
 

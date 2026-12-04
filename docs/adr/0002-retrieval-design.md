@@ -3,12 +3,20 @@
 ## Status
 
 Accepted. Implemented in `src/storeops/search_index.py`, `src/storeops/chunking.py` and
-`src/storeops/retrieval.py`. Request construction is unit-tested against a test double. No relevance number
-exists yet.
+`src/storeops/retrieval.py`, and run against Azure AI Search.
 
-**To be measured after deployment:** the retrieval-mode comparison (keyword, vector, hybrid, hybrid +
-semantic ranker) on the 36 answerable questions in `evals/gold_policy.jsonl`, reported as hit rate of the
-expected section in the top 5 and mean reciprocal rank. The numbers below are configuration, not results.
+**Measured 2026-12-04** on the 36 answerable questions, top 5 ([baseline report](../results/baseline-2026-12-04.md)):
+
+| Mode | Right section | MRR |
+|---|---|---|
+| Keyword | 94.4% | 0.838 |
+| Vector | 100% | 1.000 |
+| Hybrid | 100% | 0.968 |
+| Hybrid + semantic ranker | 97.2% | 0.905 |
+
+On this small, clean corpus vector search alone ranked best and the semantic ranker did not improve on
+plain hybrid. The decision to run retrieval inside the service stands on its other merits (one round trip,
+one place for the security filter); the choice of mode should be re-measured on a larger corpus.
 
 ## Context
 
